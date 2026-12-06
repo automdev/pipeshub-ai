@@ -48,9 +48,7 @@ class TelemetryPlugin:
         service_name = ctx.service_name
         ctx.provide(USAGE_COLLECTION, UsageCollection(enabled=enabled))
         if enabled:
-            from app.plugins.telemetry.middleware import MetricsMiddleware
-
-            ctx.add_asgi_middleware(MetricsMiddleware, service_name=service_name)
+            ctx.on_app(lambda app: _add_metrics_middleware(app, service_name))
             listeners.subscribe(ctx.on)
 
         pushers: list[MetricsPusher] = []
@@ -69,6 +67,13 @@ class TelemetryPlugin:
         # Whatever the collection flag says, as before: the harness's ops metrics follow the backend the flag picks.
         harness_capabilities.provide(ctx)
         _OpsExporterWiring(service_name.removesuffix("_service")).attach(ctx)
+
+
+def _add_metrics_middleware(app: FastAPI, service_name: str) -> None:
+    # Imported here: starlette is loaded only by a service that has an ASGI app, never by the sandbox broker.
+    from app.plugins.telemetry.middleware import MetricsMiddleware
+
+    app.add_middleware(MetricsMiddleware, service_name=service_name)
 
 
 class _OpsExporterWiring:
