@@ -147,8 +147,17 @@ class TestCheckedInFiles(unittest.TestCase):
 
     def test_the_workflow_pins_its_tools_and_scans_all_three_trees(self) -> None:
         workflow = (REPO / ".github" / "workflows" / "license-scan.yml").read_text(encoding="utf-8")
-        self.assertRegex(workflow, r"license-checker-rseidelsohn@\d+\.\d+\.\d+")
-        self.assertRegex(workflow, r"pip-licenses==\d+\.\d+\.\d+")
+        # The Node scanner is installed with npm ci from a committed lock that pins one exact version.
+        self.assertIn("npm ci --prefix .github/tools/license-checker", workflow)
+        tool = REPO / ".github" / "tools" / "license-checker"
+        pinned = json.loads((tool / "package.json").read_text(encoding="utf-8"))["dependencies"]["license-checker-rseidelsohn"]
+        self.assertRegex(pinned, r"^\d+\.\d+\.\d+$")
+        locked = json.loads((tool / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+        self.assertEqual(locked["node_modules/license-checker-rseidelsohn"]["version"], pinned)
+        # The Python scanner comes from the hashed tools lock.
+        self.assertIn("backend/python/requirements/install.sh tools", workflow)
+        tools_lock = (REPO / "backend" / "python" / "requirements" / "tools.lock").read_text(encoding="utf-8")
+        self.assertRegex(tools_lock, r"(?m)^pip-licenses==\d+\.\d+\.\d+ .*\\\n\s+--hash=sha256:[0-9a-f]{64}")
         for tree in ("backend/nodejs/apps", "backend/python", "frontend"):
             self.assertIn(tree, workflow)
         for line in workflow.splitlines():
