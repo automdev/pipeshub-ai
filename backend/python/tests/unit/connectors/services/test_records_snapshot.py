@@ -21,9 +21,8 @@ from tests.support.platform_event_capture import event_calls
 class FakeGraph:
     """Orgs, their apps and each app's indexing-status counts; records every read."""
 
-    def __init__(self, orgs: dict[str, dict[str, tuple[str, dict[str, int]]]], domains: dict[str, str] | None = None) -> None:
+    def __init__(self, orgs: dict[str, dict[str, tuple[str, dict[str, int]]]]) -> None:
         self.orgs = orgs
-        self.domains = domains or {}
         self.reads: list[tuple] = []
         self.contexts: list[tuple] = []
         self.failing: set[str] = set()
@@ -35,7 +34,11 @@ class FakeGraph:
 
     async def get_all_orgs(self) -> list[dict]:
         self._seen("orgs")
-        return [{"id": org, "domain": self.domains.get(org)} for org in self.orgs]
+        # the graph org as the org-created handler writes it: it has no email domain
+        return [
+            {"id": org, "name": org, "accountType": "individual", "isActive": True, "createdAtTimestamp": 1, "updatedAtTimestamp": 1}
+            for org in self.orgs
+        ]
 
     async def get_org_apps(self, org_id: str, *, raise_on_error: bool = False) -> list[dict]:
         self._seen("apps", org_id)
@@ -66,17 +69,16 @@ async def test_announces_each_orgs_records_by_connector_type_and_status() -> Non
             "o1": {"a1": ("DRIVE", {"COMPLETED": 5, "FAILED": 1}), "a2": ("DRIVE", {"COMPLETED": 2}), "a3": ("KB", {"QUEUED": 4})},
             "o2": {"b1": ("SLACK", {"COMPLETED": 9})},
         },
-        domains={"o1": "acme.io"},
     )
     with event_calls(EVENT) as taken:
         assert await _snapshot(graph).tick() == 2
 
     assert _announced(taken) == {
         "o1": {
-            "org_id": "o1", "email_domain": "acme.io", "complete": True,
+            "org_id": "o1", "complete": True,
             "records_by_connector_status": {("DRIVE", "COMPLETED"): 7, ("DRIVE", "FAILED"): 1, ("KB", "QUEUED"): 4},
         },
-        "o2": {"org_id": "o2", "email_domain": "unknown", "complete": True, "records_by_connector_status": {("SLACK", "COMPLETED"): 9}},
+        "o2": {"org_id": "o2", "complete": True, "records_by_connector_status": {("SLACK", "COMPLETED"): 9}},
     }
 
 
@@ -86,7 +88,7 @@ async def test_the_payload_names_no_record_and_no_connector_instance() -> None:
     with event_calls(EVENT) as taken:
         await _snapshot(graph).tick()
 
-    assert set(taken.call_args.kwargs) == {"org_id", "email_domain", "records_by_connector_status", "complete"}
+    assert set(taken.call_args.kwargs) == {"org_id", "records_by_connector_status", "complete"}
     assert "app-instance-1" not in repr(taken.call_args.kwargs)
 
 

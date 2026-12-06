@@ -78,8 +78,7 @@ class RecordsSnapshot:
             return 0
         with system("records_snapshot"):
             orgs = await self._graph.get_all_orgs()
-        by_id = {org_id: org for org in orgs or [] if (org_id := _id(org))}
-        ids = sorted(by_id)
+        ids = sorted({org_id for org in orgs or [] if (org_id := _id(org))})
         later = [org_id for org_id in ids if self._after is None or org_id > self._after]
         chosen = (later + [org_id for org_id in ids if org_id not in later])[: self._max_orgs]
         announced = 0
@@ -99,7 +98,6 @@ class RecordsSnapshot:
             platform_events.emit(
                 "records.snapshot.taken",
                 org_id=org_id,
-                email_domain=str(by_id[org_id].get("domain") or "unknown"),
                 records_by_connector_status=counts,
                 complete=complete,
             )

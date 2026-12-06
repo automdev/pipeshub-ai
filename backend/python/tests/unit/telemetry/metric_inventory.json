@@ -1532,8 +1532,7 @@
   "labels": [
    "connector_type",
    "indexing_status",
-   "org",
-   "domain"
+   "org"
   ],
   "type": "gauge"
  },

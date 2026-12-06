@@ -1276,7 +1276,6 @@ _event(
     "records.snapshot.taken",
     "The records one org holds were counted, by connector type and indexing status",
     "org_id",
-    "email_domain",
     "records_by_connector_status",
     "complete",
 )

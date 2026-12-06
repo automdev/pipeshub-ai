@@ -38,33 +38,33 @@ def set_connector_active(counts: dict) -> None:
 RECORDS = METRICS_BACKEND.gauge(
     "pipeshub_usage_records",
     "Records the install holds, by connector type and indexing status",
-    ["connector_type", "indexing_status", "org", "domain"],
+    ["connector_type", "indexing_status", "org"],
 )
 OTHER = "other"
 MAX_ORGS = 500
 STALE_AFTER_SECONDS = 24 * 60 * 60
 
-_records: dict[str, tuple[float, str, dict[tuple[str, str], int]]] = {}
+_records: dict[str, tuple[float, dict[tuple[str, str], int]]] = {}
 _records_lock = threading.Lock()
 
 
-def set_records(org_id: str, domain: str, counts: dict, *, complete: bool = True) -> None:
+def set_records(org_id: str, counts: dict, *, complete: bool = True) -> None:
     """Replace one org's record counts (``(connector type, indexing status) -> count``) and rebuild the gauge.
 
     A count that is not ``complete`` is still the best known, so it is shown like any other.
     """
     now = time.monotonic()
     with _records_lock:
-        _records[org_id] = (now, domain or "unknown", {(str(c), str(s)): int(n) for (c, s), n in counts.items()})
-        for stale in [org for org, (seen, _d, _c) in _records.items() if now - seen > STALE_AFTER_SECONDS]:
+        _records[org_id] = (now, {(str(c), str(s)): int(n) for (c, s), n in counts.items()})
+        for stale in [org for org, (seen, _c) in _records.items() if now - seen > STALE_AFTER_SECONDS]:
             del _records[stale]
-        series: dict[tuple[str, str, str, str], int] = {}
+        series: dict[tuple[str, str, str], int] = {}
         # sorted: which orgs keep their own series must not depend on arrival order
         for index, org in enumerate(sorted(_records)):
-            _seen, org_domain, org_counts = _records[org]
-            labels = (org, org_domain) if index < MAX_ORGS else (OTHER, OTHER)
+            _seen, org_counts = _records[org]
+            label = org if index < MAX_ORGS else OTHER
             for (connector, status), count in org_counts.items():
-                key = (connector, status, *labels)
+                key = (connector, status, label)
                 series[key] = series.get(key, 0) + count
         RECORDS.clear()
         for key, count in series.items():
