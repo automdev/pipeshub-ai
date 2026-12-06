@@ -46,6 +46,7 @@ _MOUNT = re.compile(
 # A plug-in mounts one router through its context and fills it with a factory of the routes module it imports the
 # prefix constant from: every ``create*Router`` of that module is mounted at that prefix.
 _PLUGIN_MOUNT = re.compile(r"\bctx\.useRouter\(\s*([A-Z][A-Z0-9_]*)\s*,")
+_HANDED = re.compile(r"\b(serve\w+With)\(\s*(create\w+Router)\b")
 _IMPORT = re.compile(r"\bimport\s*\{([^}]*)\}\s*from\s*'(\.[^']+)'", re.S)
 _PATH_CONST = re.compile(r"\b(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']+)'\s*;")
 _CONST_ARRAY = re.compile(r"\bconst\s+(\w+)\s*=\s*\[")
@@ -165,6 +166,17 @@ def router_mounts(node_src: Path = NODE_SRC) -> dict[str, set[str]]:
                 continue
             for factory in _FACTORY.findall(routes_module.read_text(encoding="utf-8")):
                 mounts.setdefault(factory, set()).add(constants[name])
+    # A plug-in may hand its own factory to a function of such a routes module (``serve...With(createXRouter``),
+    # which builds the router the module's plug-in mounts: that factory is mounted where the module's are.
+    for path in sources:
+        text = _strip_comments(path.read_text(encoding="utf-8"))
+        imported = {name.strip(): module for names, module in _IMPORT.findall(text) for name in names.split(",")}
+        for called, factory in _HANDED.findall(text):
+            routes_module = (path.parent / f"{imported[called]}.ts") if called in imported else None
+            if routes_module is None or not routes_module.is_file():
+                continue
+            for own in _FACTORY.findall(routes_module.read_text(encoding="utf-8")):
+                mounts.setdefault(factory, set()).update(mounts.get(own, set()))
     return mounts
 
 
