@@ -25,6 +25,8 @@ def _violations(path: Path, root: Path = APP) -> list[str]:
     found = []
     if "prometheus_client" in source:
         found.append(f"{where}: references prometheus_client")
+    if "telemetry" not in source.lower():
+        return found  # every name the walk below reports contains it: no parse needed (most of the application)
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             imported = [alias.name for alias in node.names]
