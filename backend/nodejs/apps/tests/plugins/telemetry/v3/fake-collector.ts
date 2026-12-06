@@ -4,6 +4,7 @@ import type {
   V3HttpPort,
   V3Response,
 } from '../../../../src/plugins/telemetry/v3/sender';
+import type { V3Series } from '../../../../src/plugins/telemetry/v3/translate';
 
 export interface RecordedRequest {
   url: string;
@@ -120,7 +121,7 @@ export class FakeCollector implements V3HttpPort {
     }
     this.seen.add(id);
     if (kind === 'metrics') {
-      for (const point of request.body.points) {
+      for (const point of request.body.points as V3Series[]) {
         const series = key(point.name, point.labels);
         if (point.type === 'counter') {
           this.totals.set(series, (this.totals.get(series) ?? 0) + point.value);

@@ -52,7 +52,9 @@ export function deliverToOrg(
   // read or written (the org binding below would refuse it too, as a mismatch).
   const signedOrg = currentEnvelopeOrg();
   if (signedOrg !== null && event.orgId !== signedOrg) {
-    emitPlatformEvent('notification.event.refused', { reason: 'org_not_signed' });
+    emitPlatformEvent('notification.event.refused', {
+      reason: 'org_not_signed',
+    });
     return Promise.reject(
       new ValidationError('Notification event refused', [
         {

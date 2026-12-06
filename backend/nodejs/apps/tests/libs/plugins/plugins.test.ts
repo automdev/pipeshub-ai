@@ -69,7 +69,7 @@ describe('libs/plugins', () => {
           name: 'rejects',
           register: () => Promise.reject(new Error('async')),
         },
-        { name: 'fine', register: (ctx) => ctx.onStart(() => void started++) },
+        { name: 'fine', register: (ctx) => ctx.onStart(() => { started++; }) },
       ]);
       expect(report.loaded).to.deep.equal(['fine']);
       expect(report.failed.map((f) => [f.plugin, f.phase])).to.deep.equal([
@@ -90,11 +90,11 @@ describe('libs/plugins', () => {
         {
           name: 'half',
           register: (ctx) => {
-            ctx.onEvent('docstore.ttl.swept', () => void events++);
+            ctx.onEvent('docstore.ttl.swept', () => { events++; });
             ctx.useHttpMiddleware((_req, _res, next) => next());
             ctx.useRouter('/half', Router());
-            ctx.onStart(() => void hooks++);
-            ctx.onShutdown(() => void hooks++);
+            ctx.onStart(() => { hooks++; });
+            ctx.onShutdown(() => { hooks++; });
             ctx.provideCapability('data-collection', { isActive: () => true, isCollecting: () => true });
             throw new Error('late');
           },
@@ -133,7 +133,7 @@ describe('libs/plugins', () => {
         {
           name: 'listener',
           register: (ctx) => {
-            off = ctx.onEvent('docstore.ttl.swept', () => void calls++);
+            off = ctx.onEvent('docstore.ttl.swept', () => { calls++; });
           },
         },
       ]);
@@ -150,7 +150,7 @@ describe('libs/plugins', () => {
         {
           name: 'changed-its-mind',
           register: (ctx) => {
-            ctx.onEvent('docstore.ttl.swept', () => void calls++)();
+            ctx.onEvent('docstore.ttl.swept', () => { calls++; })();
           },
         },
       ]);
@@ -166,7 +166,7 @@ describe('libs/plugins', () => {
         {
           name: 'late',
           register: (ctx) => {
-            later = () => ctx.onEvent('docstore.ttl.swept', () => void calls++);
+            later = () => ctx.onEvent('docstore.ttl.swept', () => { calls++; });
           },
         },
       ]);
@@ -325,10 +325,10 @@ describe('libs/plugins', () => {
         {
           name: 'a',
           register: (ctx) => {
-            ctx.onEvent('docstore.ttl.swept', () => void calls++);
+            ctx.onEvent('docstore.ttl.swept', () => { calls++; });
             ctx.useHttpMiddleware((_q, _s, next) => next());
             ctx.useRouter('/a', Router());
-            ctx.onStart(() => void calls++);
+            ctx.onStart(() => { calls++; });
             ctx.provideCapability('data-collection', { isActive: () => true, isCollecting: () => true });
           },
         },
@@ -372,7 +372,7 @@ describe('libs/plugins', () => {
 
     it('loads once: a second call returns the first report', async () => {
       let registered = 0;
-      const list = [{ name: 'once', register: () => void registered++ }];
+      const list = [{ name: 'once', register: () => { registered++; } }];
       const first = await loadPlugins(list);
       const second = await loadPlugins(list);
       expect(registered).to.equal(1);
@@ -391,7 +391,7 @@ describe('libs/plugins', () => {
         {
           name: 'fine',
           register: (ctx) => {
-            ctx.onStart(() => void started++);
+            ctx.onStart(() => { started++; });
             ctx.provideCapability('data-collection', { isActive: () => false, isCollecting: () => false });
           },
         },

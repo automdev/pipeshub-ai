@@ -151,7 +151,8 @@ function announceCompleted(req: Request, res: Response, started: bigint): void {
     route: routeTemplate(req),
     ...(status !== undefined ? { status } : {}),
     durationSeconds: Number(process.hrtime.bigint() - started) / 1e9,
-    outcome: requestErrorClass(res, status) === undefined ? 'success' : 'failure',
+    outcome:
+      requestErrorClass(res, status) === undefined ? 'success' : 'failure',
     ...(typeof orgId === 'string' && orgId !== '' ? { orgId } : {}),
     emailDomain: emailDomain(
       typeof user?.email === 'string' ? user.email : undefined,

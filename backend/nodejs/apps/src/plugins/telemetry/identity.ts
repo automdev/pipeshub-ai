@@ -12,7 +12,8 @@ export { emailDomain as domainFromEmail } from '../../libs/utils/request-client.
 
 export function normalizeOrgId(orgId: unknown): string {
   if (orgId == null) return 'unknown';
-  const str = String(orgId);
+  // Strings, numbers and ObjectIds name themselves through toString; a plain object says '[object Object]'.
+  const str = (orgId as { toString(): string }).toString();
   return str !== '' && str !== '[object Object]' ? str : 'unknown';
 }
 

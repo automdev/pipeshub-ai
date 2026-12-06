@@ -1,14 +1,14 @@
-import { Request, Response, NextFunction } from "express";
+import { Request, Response, NextFunction } from 'express';
 import {
   HEADER_MCP_RELAY,
   newAnonRoot,
   runWithRequestContext,
   sanitizeRootId,
-} from "../context/request-context";
-import { runWithInboundContext } from "../context/inbound-readers";
-import type { CallerClient } from "../platform-events/events";
-import { Logger } from "../services/logger.service";
-import { classifyCaller } from "../utils/request-client.utils";
+} from '../context/request-context';
+import { runWithInboundContext } from '../context/inbound-readers';
+import type { CallerClient } from '../platform-events/events';
+import { Logger } from '../services/logger.service';
+import { classifyCaller } from '../utils/request-client.utils';
 
 /**
  * Interface for the request context object.
@@ -45,13 +45,12 @@ declare global {
   }
 }
 
-
 const resolveRequestId = (raw: string | undefined): string => {
   const sanitized = sanitizeRootId(raw);
   if (raw && sanitized !== raw) {
-    Logger.getInstance().debug("Sanitized client-supplied x-request-id", {
+    Logger.getInstance().debug('Sanitized client-supplied x-request-id', {
       rawLength: raw.length,
-      sanitized: sanitized ?? "(empty, regenerated)",
+      sanitized: sanitized ?? '(empty, regenerated)',
     });
   }
   return sanitized || newAnonRoot();
@@ -64,13 +63,13 @@ const resolveRequestId = (raw: string | undefined): string => {
  */
 const createRequestContext = (req: Request): RequestContext => {
   const headers = {
-    userAgent: req.get("user-agent") || "unknown",
+    userAgent: req.get('user-agent') || 'unknown',
     clientIp: req.ip || undefined,
-    correlationId: req.get("X-Correlation-ID") || undefined,
-    requestId: resolveRequestId(req.get("X-Request-ID")),
-    origin: req.get("origin") || undefined,
-    referer: req.get("referer") || undefined,
-    language: req.get("accept-language") || undefined,
+    correlationId: req.get('X-Correlation-ID') || undefined,
+    requestId: resolveRequestId(req.get('X-Request-ID')),
+    origin: req.get('origin') || undefined,
+    referer: req.get('referer') || undefined,
+    language: req.get('accept-language') || undefined,
   };
 
   return {
@@ -97,7 +96,7 @@ const createRequestContext = (req: Request): RequestContext => {
 export const requestContextMiddleware = (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): void => {
   const context = createRequestContext(req);
   req.context = context;

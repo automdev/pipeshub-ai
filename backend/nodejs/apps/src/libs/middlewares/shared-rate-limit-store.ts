@@ -63,7 +63,9 @@ export class SharedRateLimitStore implements Store {
     const cache = sharedCache;
     if (!cache) return this.fallback.increment(key);
     if (this.now() < this.skipSharedUntil || this.probing) {
-      emitPlatformEvent('http.rate_limit.store_fallback', { limiter: this.limiterName });
+      emitPlatformEvent('http.rate_limit.store_fallback', {
+        limiter: this.limiterName,
+      });
       return this.fallback.increment(key);
     }
     // After a failure one hit tries the cache again, so an outage costs one timeout per window, not one per request.
@@ -111,7 +113,9 @@ export class SharedRateLimitStore implements Store {
   }
 
   private noteFailure(error: unknown): void {
-    emitPlatformEvent('http.rate_limit.store_fallback', { limiter: this.limiterName });
+    emitPlatformEvent('http.rate_limit.store_fallback', {
+      limiter: this.limiterName,
+    });
     const now = this.now();
     this.skipSharedUntil = now + RATE_LIMIT_STORE_RETRY_MS;
     if (now - this.lastWarnAt < WARN_INTERVAL_MS) return;

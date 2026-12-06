@@ -25,16 +25,8 @@ import { createMockLogger } from '../../helpers/mock-logger';
 
 const SECRET = 'SEEDED-payload-text';
 
-class TestProducer extends BaseKafkaProducerConnection {
-  constructor(config: KafkaConfig, logger: any) {
-    super(config, logger);
-  }
-}
-class TestConsumer extends BaseKafkaConsumerConnection {
-  constructor(config: KafkaConfig, logger: any) {
-    super(config, logger);
-  }
-}
+class TestProducer extends BaseKafkaProducerConnection {}
+class TestConsumer extends BaseKafkaConsumerConnection {}
 
 describe('broker platform events', () => {
   const config: KafkaConfig = {
@@ -172,7 +164,7 @@ describe('broker platform events', () => {
     let send: sinon.SinonStub;
 
     beforeEach(async () => {
-      producer = new TestProducer(config, createMockLogger());
+      producer = new TestProducer(config, createMockLogger() as never);
       send = sinon.stub().resolves();
       (producer as any).producer = {
         connect: sinon.stub().resolves(),
@@ -249,7 +241,7 @@ describe('broker platform events', () => {
     const body = (value: unknown): Buffer => Buffer.from(JSON.stringify(value));
 
     beforeEach(async () => {
-      consumer = new TestConsumer(config, createMockLogger());
+      consumer = new TestConsumer(config, createMockLogger() as never);
       run = sinon.stub().resolves();
       (consumer as any).consumer = {
         connect: sinon.stub().resolves(),

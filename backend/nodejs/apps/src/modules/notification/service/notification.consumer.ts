@@ -240,7 +240,9 @@ export class NotificationConsumer {
             ) {
               emitPlatformEvent('notification.event.legacy_signed', {});
               if (enforcing()) {
-                emitPlatformEvent('notification.event.refused', { reason: 'legacy_signed' });
+                emitPlatformEvent('notification.event.refused', {
+                  reason: 'legacy_signed',
+                });
                 this.logger.warn(
                   'Notification event refused: signed in the older shape',
                   messageFacts(message.value),
@@ -356,7 +358,9 @@ export class NotificationConsumer {
     // read or written (the org binding below would refuse it too, as a mismatch).
     const signedOrg = currentEnvelopeOrg();
     if (signedOrg !== null && event.orgId !== signedOrg) {
-      emitPlatformEvent('notification.event.refused', { reason: 'org_not_signed' });
+      emitPlatformEvent('notification.event.refused', {
+        reason: 'org_not_signed',
+      });
       return Promise.reject(
         new ValidationError('Notification event refused', [
           {

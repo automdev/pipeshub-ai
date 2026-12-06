@@ -214,7 +214,9 @@ export class MongoService {
       }),
     );
     const total = counts.reduce((sum, n) => sum + n, 0);
-    emitPlatformEvent('docstore.mongo.missing_indexes.counted', { count: total });
+    emitPlatformEvent('docstore.mongo.missing_indexes.counted', {
+      count: total,
+    });
     logger.info('MongoDB index check finished', { missing: total });
   }
 

@@ -143,7 +143,9 @@ function fromClientHeader(value: unknown): Identified | undefined {
  * The User-Agent the generated clients send:
  * `speakeasy-sdk/<target> <sdk version> <generator version> <api version> <package>`.
  */
-function fromGeneratedUserAgent(text: string | undefined): Identified | undefined {
+function fromGeneratedUserAgent(
+  text: string | undefined,
+): Identified | undefined {
   if (text === undefined) return undefined;
   const match =
     /^speakeasy-sdk\/([a-z-]{1,24}) (\S{1,32}) (\S{1,32}) \S{1,32} \S{1,128}$/.exec(

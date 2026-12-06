@@ -65,7 +65,7 @@ export function applyOutboundContextCarriers(
   for (const [name, value] of Object.entries(carrier)) {
     if (typeof value === 'string' || value === before[name]) continue;
     if (name in before) carrier[name] = before[name];
-    else delete carrier[name];
+    else Reflect.deleteProperty(carrier, name);
   }
 }
 

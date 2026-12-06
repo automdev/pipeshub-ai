@@ -59,8 +59,11 @@ export function createDataCollectionRouter(container: Container): Router {
   // An admin route that saves a setting must be given this store: each saved setting is one audit line.
   const adminStore = auditedConfigStore(serviceStore);
   const authMiddleware = container.get<AuthMiddleware>('AuthMiddleware');
-  // Already bound to its instance; used as is so route checks can recognise it.
-  const authenticate = authMiddleware.authenticate;
+  // The AuthMiddleware constructor binds authenticate to its instance; this type says so. It is handed over
+  // as is, not bound again, so route checks recognise it.
+  const bound: { readonly authenticate: AuthMiddleware['authenticate'] } =
+    authMiddleware;
+  const authenticate = bound.authenticate;
 
   router.put(
     '/metricsCollection/toggle',

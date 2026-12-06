@@ -28,7 +28,7 @@ export interface InboundContextReader {
   read(
     carrier: Readonly<Record<string, unknown>>,
     kind: InboundCarrierKind,
-  ): InboundScope | void;
+  ): InboundScope | undefined;
 }
 
 // Replaced on every change, never edited in place: a delivery that is walking
@@ -52,7 +52,8 @@ export function hasInboundContextReaders(): boolean {
 function enter<T>(scopes: readonly InboundScope[], at: number, fn: () => T): T {
   const scope = scopes[at];
   if (scope === undefined) return fn();
-  let entered = false;
+  // Widened: rest() sets it, and a closure's assignment is invisible to narrowing.
+  let entered = false as boolean;
   const rest = (): T => {
     entered = true;
     return enter(scopes, at + 1, fn);

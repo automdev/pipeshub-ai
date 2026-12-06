@@ -359,7 +359,7 @@ export abstract class BaseKafkaConsumerConnection
                 {
                   broker: 'kafka',
                   topic,
-                  value: parsedValue as unknown,
+                  value: parsedValue,
                   publishedAtMs: message.timestamp,
                   retried: isRetryableStoreError,
                 },

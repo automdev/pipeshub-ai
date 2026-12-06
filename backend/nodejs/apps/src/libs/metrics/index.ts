@@ -18,7 +18,9 @@ type Counter = ReturnType<MetricsCapability['createCounter']>;
 type Gauge = ReturnType<MetricsCapability['createGauge']>;
 type Histogram = ReturnType<MetricsCapability['createHistogram']>;
 
-function lazily<T>(create: (registry: MetricsCapability) => T): () => T | undefined {
+function lazily<T>(
+  create: (registry: MetricsCapability) => T,
+): () => T | undefined {
   let made: T | undefined;
   return () => {
     if (made !== undefined) return made;
@@ -33,7 +35,8 @@ export const opsMetrics = {
   createCounter(def: MetricDefinition): Counter {
     const real = lazily((r) => r.createCounter(def));
     return {
-      inc: (labels?: MetricLabels, value?: number) => real()?.inc(labels, value),
+      inc: (labels?: MetricLabels, value?: number) =>
+        real()?.inc(labels, value),
     };
   },
   createGauge(def: MetricDefinition): Gauge {
