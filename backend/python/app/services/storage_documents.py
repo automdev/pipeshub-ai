@@ -536,7 +536,7 @@ class StorageDocuments:
         if after:
             params["after"] = after
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as session, session.get(
+            async with aiohttp.ClientSession(**aiohttp_tracing("storage"), timeout=aiohttp.ClientTimeout(total=30)) as session, session.get(
                 f"{base}{Routes.STORAGE_CONNECTOR_DOCUMENTS.value.format(connector_id=connector_id)}",
                 params=params, headers={"Authorization": f"Bearer {token}"},
             ) as resp:
@@ -575,7 +575,7 @@ class StorageDocuments:
             params["afterPath"] = after["afterPath"]
             params["afterId"] = after["afterId"]
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as session, session.get(
+            async with aiohttp.ClientSession(**aiohttp_tracing("storage"), timeout=aiohttp.ClientTimeout(total=60)) as session, session.get(
                 f"{base}{Routes.STORAGE_UPLOADS_PAGE.value}", params=params, headers={"Authorization": f"Bearer {token}"},
             ) as resp:
                 if resp.status != 200:
