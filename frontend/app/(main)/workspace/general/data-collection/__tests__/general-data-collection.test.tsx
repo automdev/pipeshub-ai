@@ -6,7 +6,11 @@ import { installBrowserShims, renderInTheme } from '@/app/(main)/agents/agent-bu
 const api = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 const addToast = vi.hoisted(() => vi.fn());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), refresh: vi.fn() }));
-vi.mock('@/lib/api', () => ({ apiClient: api, streamSSERequest: vi.fn() }));
+vi.mock('@/lib/api', () => ({
+  apiClient: api,
+  sharedGet: (url: string) => api.get(url).then(({ data }: { data: unknown }) => data),
+  streamSSERequest: vi.fn(),
+}));
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   useRouter: () => router,
@@ -37,6 +41,7 @@ import GeneralPage from '../../page';
 import { useGeneralStore } from '../../store';
 import { MetricsApi } from '../api';
 import { useUserStore } from '@/lib/store/user-store';
+import { toast } from '@/lib/store/toast-store';
 import { clearSessionCache } from '@/lib/api/session-cache';
 
 const ORG = {
@@ -202,6 +207,7 @@ describe('General settings page: Data Collection', () => {
   });
 
   it('a failed toggle reports the save error and keeps the switch unsaved', async () => {
+    const errorToast = vi.spyOn(toast, 'error');
     await renderPage();
     fireEvent.click(dataCollectionSwitch());
     api.put.mockImplementation(async (url: string) => {
@@ -212,7 +218,7 @@ describe('General settings page: Data Collection', () => {
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
     await waitFor(() =>
-      expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'workspace.general.toasts.saveError' })),
+      expect(errorToast).toHaveBeenCalledWith('workspace.general.toasts.saveError', expect.anything()),
     );
     expect(saveBarHidden()).toBe(false);
   });
