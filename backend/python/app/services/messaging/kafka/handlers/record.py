@@ -499,7 +499,7 @@ class RecordEventHandler(BaseEventService):
         try:
             await replay_set.forget_records(await self._redis_client(), [record_id])
         except Exception as exc:
-            replay_set.REPLAY_SET_ERRORS.inc("forget")
+            platform_events.emit("indexing.replay_set.failed", operation="forget")
             self.logger.warning("Replay set not removed for record %s: %s", record_id, type(exc).__name__)
 
     def _replay_ref(self, payload: dict) -> replay_set.DeliveryRef:
