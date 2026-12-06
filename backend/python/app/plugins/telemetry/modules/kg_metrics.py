@@ -35,7 +35,7 @@ LEGACY_QUARANTINED = METRICS_BACKEND.gauge("pipeshub_kg_quarantined_rows", "Chan
 
 LEGACY_LAG = METRICS_BACKEND.gauge("pipeshub_kg_change_log_rows", "Committed change-log rows not yet projected", ["org"])
 
-NET_NET = METRICS_BACKEND.counter("pipeshub_kg_net_total", "Checks of an enforced connector against the walk, by where they ran and what they found (over: kg admitted what the walk denies; under: kg denied what the walk admits; same; skipped; busy: a sample found the process at its limit; error)", ["source", "result"])
+NET_NET = METRICS_BACKEND.counter("pipeshub_kg_net_total", "Checks of an enforced connector against the walk, by where they ran and what they found (over: kg admitted what the walk denies; under: kg denied what the walk admits; same; skipped; busy: a sample found the process at its limit; slow: the walk ran past its limit, paused: not compared for SLOW_PAUSE_S after a slow one; error)", ["source", "result"])
 
 NET_LAST_VERIFIED = METRICS_BACKEND.gauge("pipeshub_kg_net_last_verified_seconds", "Unix time a connector's last complete verify against the graph finished (alert when it is older than a few verify intervals)", ["org", "connector"])
 
@@ -51,7 +51,8 @@ READ_ANSWERS = METRICS_BACKEND.counter("pipeshub_kg_read_nodes_total", "Nodes an
 
 READ_FALLBACKS = METRICS_BACKEND.counter("pipeshub_kg_read_fallback_total", "Nodes (or whole calls) that kg handed to the walk, by reason", ["reason"])
 
-READ_LITERAL_CACHE = METRICS_BACKEND.counter("pipeshub_kg_literal_cache_total", "Literals a class verdict needed, by where their answer came from (hit: kept for the epoch; miss: read), "
+READ_LITERAL_CACHE = METRICS_BACKEND.counter("pipeshub_kg_literal_cache_total", "Literals a class verdict needed, by where their answer came from (hit: kept for the epoch; shared: kept by "
+                                             "a read of the same epoch this one waited for; miss: read), "
                                              "and answers read but not kept because the cache is full (full)", ["result"])
 
 READ_LITERAL_CACHE_SIZE = METRICS_BACKEND.gauge("pipeshub_kg_literal_cache_entries", "Literals this process keeps, every org", [])

@@ -1356,6 +1356,12 @@
   ],
   "type": "counter"
  },
+ "pipeshub_pushed_properties_refused": {
+  "labels": [
+   "outcome"
+  ],
+  "type": "counter"
+ },
  "pipeshub_record_artifact_reads": {
   "labels": [
    "outcome"
@@ -1375,6 +1381,12 @@
   "type": "counter"
  },
  "pipeshub_record_artifact_writes": {
+  "labels": [
+   "outcome"
+  ],
+  "type": "counter"
+ },
+ "pipeshub_record_delete_guard": {
   "labels": [
    "outcome"
   ],
@@ -1533,6 +1545,55 @@
    "connector_type",
    "indexing_status",
    "org"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_db_memory_available_bytes": {
+  "labels": [
+   "store",
+   "source"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_db_memory_index_bytes": {
+  "labels": [
+   "store"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_db_memory_insufficient": {
+  "labels": [
+   "store"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_db_memory_needed_bytes": {
+  "labels": [
+   "store"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_db_memory_points": {
+  "labels": [
+   "store"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_lane_in_use": {
+  "labels": [
+   "lane"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_lane_limit": {
+  "labels": [
+   "lane"
+  ],
+  "type": "gauge"
+ },
+ "pipeshub_vector_lane_waiting": {
+  "labels": [
+   "lane"
   ],
   "type": "gauge"
  },

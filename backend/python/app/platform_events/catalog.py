@@ -422,7 +422,7 @@ _event(
 
 _event(
     "knowledge_graph.literal_cache.looked_up",
-    "Literals a class verdict needed, by where their answer came from (hit: kept for the epoch; miss: read), "
+    "Literals a class verdict needed, by where their answer came from (hit: kept for the epoch; shared: kept by a read of the same epoch this one waited for; miss: read), "
     "and answers read but not kept because the cache is full (full)",
     "result",
     "count",
@@ -521,7 +521,7 @@ _event(
 
 _event(
     "knowledge_graph.net.checked",
-    "Checks of an enforced connector against the walk, by where they ran and what they found (over: kg admitted what the walk denies; under: kg denied what the walk admits; same; skipped; busy: a sample found the process at its limit; error)",
+    "Checks of an enforced connector against the walk, by where they ran and what they found (over: kg admitted what the walk denies; under: kg denied what the walk admits; same; skipped; busy: a sample found the process at its limit; slow: the walk ran past its limit, paused: not compared for SLOW_PAUSE_S after a slow one; error)",
     "source",
     "result",
 )

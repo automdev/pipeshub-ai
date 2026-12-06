@@ -15,6 +15,7 @@ a node is decided: the walk follows the hierarchy of each node, kg evaluates the
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -123,25 +124,64 @@ class _Literals:
 
 
 LITERALS_KEPT = _Literals()
+# The literals this process is reading now, per event loop, org and epoch: (their sks, set once the read has ended, its answers read at that epoch). Every listing of a connector asks for all of its
+# literals (tens of thousands at 10M records), so after a start or a write to the org's kg, concurrent listings each read the same set: 16 at once read it 16 times, and each
+# read took seconds. A unit of the same epoch that needs some of them waits for that read and takes its answers: the answers of one epoch are the same in every snapshot.
+# They are handed over from the read itself, not only from the cache, which keeps nothing more once it is full.
+_READING: dict[tuple[int, str, int], list[tuple[frozenset[int], asyncio.Event, dict[int, tuple[str, bool] | None]]]] = {}
+# The longest a unit waits for others' reads in all, in seconds: its transaction is idle meanwhile, and a pooler ends a transaction idle too long (PgBouncer's
+# idle_transaction_timeout, 30 s in deployment/docker-compose/postgres/pgbouncer.ini).
+SHARED_WAIT_S = 10.0
 
 
 async def literals(tx: Tx, org: str, lits: list[Any]) -> dict[int, tuple[str, bool] | None]:
-    """:data:`LITERALS`' answer for each of ``lits`` (sks): the kept ones for the epoch this unit reads, the rest read (and kept when their read saw that epoch)."""
+    """:data:`LITERALS`' answer for each of ``lits`` (sks): the kept ones for the epoch this unit reads (after waiting for a read of them at that epoch in progress), the rest read
+    (and kept when their read saw that epoch)."""
     epoch = await tx.fetchval(EPOCH, org)
+    key = (id(asyncio.get_running_loop()), org, epoch)
     kept = LITERALS_KEPT.at(org, epoch)
     out = {sk: kept[sk] for sk in lits if sk in kept}
     need = [sk for sk in lits if sk not in kept]
-    platform_events.emit("knowledge_graph.literal_cache.looked_up", result="hit", count=len(out))
+    hit = len(out)
+    # looked up again after each wait: a waiter woken by a read that kept nothing it needs finds the read another waiter started meanwhile
+    until = asyncio.get_running_loop().time() + SHARED_WAIT_S
+    while need and (flight := next(((done, read) for sks, done, read in _READING.get(key, ()) if not sks.isdisjoint(need)), None)) is not None:
+        done, read = flight
+        try:
+            await asyncio.wait_for(done.wait(), until - asyncio.get_running_loop().time())
+            spent = False
+        except TimeoutError:
+            spent = True                                # this unit's transaction has been idle long enough: it reads the rest itself
+        got = {**read, **LITERALS_KEPT.at(org, epoch)}  # also after a spent wait: the chunks the other read has answered so far are not read again
+        out.update({sk: got[sk] for sk in need if sk in got})
+        need = [sk for sk in need if sk not in got]
+        if spent:
+            break
+    platform_events.emit("knowledge_graph.literal_cache.looked_up", result="hit", count=hit)
+    platform_events.emit("knowledge_graph.literal_cache.looked_up", result="shared", count=len(out) - hit)
     platform_events.emit("knowledge_graph.literal_cache.looked_up", result="miss", count=len(need))
-    for k in range(0, len(need), CHUNK):
-        part = need[k:k + CHUNK]
-        r = await tx.fetchrow(LITERALS, org, part)
-        got: dict[int, tuple[str, bool] | None] = dict.fromkeys(part)
-        got.update({sk: (i, gone) for sk, i, gone in zip(r["sks"], r["ids"], r["deleted"], strict=True)})
-        out.update(got)
-        # read at the epoch it is kept under: a unit that reads each statement at a new commit may have seen a later one
-        if r["epoch"] == epoch and not LITERALS_KEPT.keep(org, epoch, got):
-            platform_events.emit("knowledge_graph.literal_cache.looked_up", result="full", count=len(got))
+    if not need:
+        return out
+    mine: tuple[frozenset[int], asyncio.Event, dict[int, tuple[str, bool] | None]] = (frozenset(need), asyncio.Event(), {})
+    _READING.setdefault(key, []).append(mine)
+    try:
+        for k in range(0, len(need), CHUNK):
+            part = need[k:k + CHUNK]
+            r = await tx.fetchrow(LITERALS, org, part)
+            got: dict[int, tuple[str, bool] | None] = dict.fromkeys(part)
+            got.update({sk: (i, gone) for sk, i, gone in zip(r["sks"], r["ids"], r["deleted"], strict=True)})
+            out.update(got)
+            # read at the epoch it is kept under: a unit that reads each statement at a new commit may have seen a later one
+            if r["epoch"] == epoch:
+                mine[2].update(got)
+                if not LITERALS_KEPT.keep(org, epoch, got):
+                    platform_events.emit("knowledge_graph.literal_cache.looked_up", result="full", count=len(got))
+    finally:
+        mine[1].set()                                   # answered, or not (a failed read, another epoch): a waiter reads what it still needs itself
+        reading = _READING[key]
+        reading.remove(mine)
+        if not reading:
+            del _READING[key]
     return out
 
 

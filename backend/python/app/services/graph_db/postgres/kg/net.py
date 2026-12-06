@@ -44,6 +44,7 @@ from app.services.graph_db.postgres.kg.verify import (
     verify_principals,
 )
 from app.services.graph_db.postgres.kg.writers import KgWriter
+from app.utils import error_class
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable
@@ -71,6 +72,7 @@ OVERDUE_INTERVALS = 24           # a full verify not completed within this many 
 MARKER = "3:@demote"             # the one key of a demotion request in the change log, a record that is not there. The drain never takes a row that holds it (drainer.py), so it stays until the worker has acted
 # A row of this key alone is the only one a service may insert into the change log itself (kg_0022's stamp trigger spells it too); every other row is the capture trigger's.
 # One worker serves the org (OSS runs one process), so the hold and the distrusted set are per process: a second process would hold its own.
+SLOW_PAUSE_S = 1800.0            # after a comparison whose walk ran past its limit, that read of the org is not compared again in this process for this long
 HOLD_S = 300.0                   # after a demotion by the net, the bootstrap leaves the connector alone this long
 
 
@@ -312,10 +314,20 @@ def maybe_compare(run: Callable[[Callable[[Tx], Awaitable[Any]]], Awaitable[Any]
     apps = sorted(set(apps))
     if rate <= 0 or not apps or random.random() >= rate:
         return
+    if _SLOW.get((org, source), 0.0) > time.monotonic():
+        platform_events.emit("knowledge_graph.net.checked", source=source, result="paused")
+        return
 
     async def check() -> None:
         try:
             diff = await run(differs)
+        except WalkPastLimit as e:
+            # the walk cannot be read in time at this size (a trash walk at 10M records), and each try held a connection and read millions of buffers for nothing
+            _SLOW[(org, source)] = time.monotonic() + SLOW_PAUSE_S
+            platform_events.emit("knowledge_graph.net.checked", source=source, result="slow")
+            error_class.log_failure(logger, "graph.provider.step_failed", e.__cause__ or e, include_error_text=False, level=logging.WARNING, op=source,
+                                    step="sample_walk", pause_s=SLOW_PAUSE_S)
+            return
         except Exception:
             platform_events.emit("knowledge_graph.net.checked", source=source, result="error")
             logger.warning("kg %s against the walk failed; nothing changes", source, exc_info=True)
@@ -324,6 +336,13 @@ def maybe_compare(run: Callable[[Callable[[Tx], Awaitable[Any]]], Awaitable[Any]
         if diff:
             await demote(db, org, apps, source=source, why="kg's structure gives another answer than the walk")
     _start(source, org, check)
+
+
+class WalkPastLimit(Exception):
+    """The walk of a sampled comparison ran past its statement limit (raised from the DbTimeout): only this pauses the comparison, not a timeout of kg's own read."""
+
+
+_SLOW: dict[tuple[str, str], float] = {}            # (org, source) -> monotonic time before which maybe_compare does not compare that read
 
 
 def _start(source: str, org: str, work: Callable[[], Awaitable[None]]) -> None:
