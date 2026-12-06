@@ -562,7 +562,7 @@ async def test_a_sampled_walk_past_its_limit_pauses_that_comparison(pg_provider,
     await _trash(pg_provider, org, ["e"])
     await flip(pg_db, org)
     t = Tally()
-    monkeypatch.setattr(net, "NET", t)
+    monkeypatch.setattr(kg_metrics.NET_NET, "inc", t.inc)          # the plug-in counts knowledge_graph.net.checked here
     monkeypatch.setattr(net, "_SLOW", {})
     monkeypatch.setenv(net.SAMPLE_ENV, "1")
     tries: list[str] = []

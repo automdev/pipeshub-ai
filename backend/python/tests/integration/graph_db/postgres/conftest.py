@@ -12,6 +12,7 @@ import pytest
 
 from app.core.db import DbConfig, KernelDB
 from app.core.org_context import OrgContext, bind
+from app.plugins.telemetry.modules import kg_metrics
 from app.services.graph_db.postgres.kg import read as kg_read
 from app.services.graph_db.postgres.provider import PostgresGraphProvider
 
@@ -32,9 +33,9 @@ def _fresh_literal_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """The literals kg vouched for are kept per process (``kg.read.LITERALS_KEPT``): each test starts with none, and what it kept (from a patched statement too)
     goes with it, as does the size gauge's value."""
     monkeypatch.setattr(kg_read, "LITERALS_KEPT", kg_read._Literals())
-    kg_read.LITERAL_CACHE_SIZE.set(value=0)          # the gauge follows the cache: none kept
+    kg_metrics.READ_LITERAL_CACHE_SIZE.set(value=0)          # the gauge follows the cache: none kept
     yield
-    kg_read.LITERAL_CACHE_SIZE.set(value=0)
+    kg_metrics.READ_LITERAL_CACHE_SIZE.set(value=0)
 
 
 @pytest.fixture(autouse=True)
