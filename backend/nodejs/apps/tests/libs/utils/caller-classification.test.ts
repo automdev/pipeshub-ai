@@ -252,6 +252,7 @@ describe('classifyCaller', () => {
       classifyCaller({ 'user-agent': `speakeasy-sdk/${'a-'.repeat(250)}` });
       classifyCaller({ 'x-pipeshub-client': `pipeshub-sdk-${'a'.repeat(490)}` });
       classifyCaller({ 'user-agent': `speakeasy-sdk/go ${'1.'.repeat(240)}` });
+      // wall-clock-ok: linear matching takes well under a millisecond here; a backtracking pattern on 250 repeats does not finish in seconds
       expect(Date.now() - started).to.be.lessThan(100);
     });
   });
