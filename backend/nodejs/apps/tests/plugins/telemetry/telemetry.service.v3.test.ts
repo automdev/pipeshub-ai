@@ -58,7 +58,19 @@ describe('TelemetryService: usage telemetry v3', () => {
     inc: (labels: Record<string, string>, value?: number) => void;
   };
 
+  // The cipher is a process-wide singleton that keeps the first settings it was
+  // given; another suite in the same worker may have built it with another
+  // algorithm, so this suite builds its own and puts the earlier one back after.
+  const cipherSlot = EncryptionService as unknown as { instance?: unknown };
+  let priorCipher: unknown;
+
+  after(() => {
+    cipherSlot.instance = priorCipher;
+  });
+
   before(async () => {
+    priorCipher = cipherSlot.instance;
+    cipherSlot.instance = undefined;
     await import('../../../src/plugins/telemetry/modules/client-metrics');
     const registry = (metricsBackend as any).registry;
     sdkRequests = registry.getSingleMetric('pipeshub_usage_sdk_requests_total');
