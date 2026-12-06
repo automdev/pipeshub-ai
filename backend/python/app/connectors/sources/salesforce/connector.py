@@ -121,6 +121,8 @@ from app.models.blocks import (
     GroupType,
 )
 from app.models.permission import EntityType, Permission, PermissionType
+from app.models.work_state import StateCategory, state_category_of
+from app.connectors.utils.value_mapper import map_status
 from app.services.notification.types import (
     NotificationOutcome,
     NotificationRecipientRole,
@@ -324,7 +326,7 @@ class SalesforceOpportunity(BaseModel):
     Type: Optional[str] = None
     OwnerId: Optional[str] = None
     IsWon: Optional[bool] = None
-    IsClosed: Optional[bool] = None
+    IsClosed: bool | None = None
     IsDeleted: Optional[bool] = None
     CreatedDate: Optional[str] = None
     LastModifiedDate: Optional[str] = None
@@ -364,6 +366,7 @@ class SalesforceCase(BaseModel):
     Contact: Optional[Dict[str, Any]] = None
     CreatedBy: Optional[Dict[str, Any]] = None
     IsDeleted: Optional[bool] = None
+    IsClosed: bool | None = None
     SystemModstamp: Optional[str] = None
     CreatedDate: Optional[str] = None
     LastModifiedDate: Optional[str] = None
@@ -935,6 +938,8 @@ class SalesforceConnector(BaseConnector):
         # it was asked to (a full sync that skipped a record must not unlink it).
         self._problems = SyncProblems()
         self._read_everything = True
+        # A user whose access could not be read kept stored grants: the licence gate must not lift on this run.
+        self.kept_unread_access = False
         # Set when a paged query ended with "more" but no URL to continue, so what it read is a cut.
         self._soql_cut = False
         # This run's user listing, for the authenticator's link; None until the user sync builds one.
@@ -2660,6 +2665,7 @@ class SalesforceConnector(BaseConnector):
         org admins why, then raises; one that finished with problems sends one warning."""
         self._problems = SyncProblems()
         self._read_everything = True
+        self.kept_unread_access = False
         self._user_listing = None
         await self.drop_authenticator_link_if_listed()
         try:
@@ -3028,7 +3034,7 @@ class SalesforceConnector(BaseConnector):
                 base_cases_soql = (
                     "SELECT Id, CaseNumber, Subject, Status, Priority, Type, OwnerId, Owner.Email, "
                     "Owner.Name, AccountId, Contact.Email, Contact.Name, CreatedBy.Email, "
-                    "CreatedBy.Name, CreatedDate, LastModifiedDate, SystemModstamp FROM Case"
+                    "CreatedBy.Name, CreatedDate, LastModifiedDate, SystemModstamp, IsClosed FROM Case"
                 )
                 _case_extra_where: list[str] = _date_bound_conditions(
                     "CreatedDate", opp_case_created_after_ms, opp_case_created_before_ms
@@ -3844,6 +3850,19 @@ class SalesforceConnector(BaseConnector):
         )
         return deal_record
 
+    @staticmethod
+    def _case_state_category(case_row: SalesforceCase) -> StateCategory | None:
+        """IsClosed is set by the org's own case status definitions, so it decides
+        done; an open case's status names only how far it got."""
+        if case_row.IsClosed is None:
+            return None
+        if case_row.IsClosed:
+            return StateCategory.DONE
+        category = state_category_of(map_status(case_row.Status))
+        if category in (None, StateCategory.DONE.value, StateCategory.CANCELLED.value):
+            return StateCategory.OPEN
+        return StateCategory(category)
+
     def _build_case_record(self, case_row: SalesforceCase) -> TicketRecord:
         """
         Build a TicketRecord (CASE) from a raw Salesforce Case API row.
@@ -3885,6 +3904,7 @@ class SalesforceConnector(BaseConnector):
             connector_id=self.connector_id,
             mime_type=MimeTypes.BLOCKS.value,
             status=case_row.Status,
+            state_category=self._case_state_category(case_row),
             priority=case_row.Priority,
             type=case_row.Type,
             assignee=owner.get("Name"),
@@ -4082,7 +4102,7 @@ class SalesforceConnector(BaseConnector):
                 soql = (
                     "SELECT Id, CaseNumber, Subject, Status, Priority, Type, OwnerId, Owner.Email, "
                     "Owner.Name, AccountId, Contact.Email, Contact.Name, CreatedBy.Email, "
-                    "CreatedBy.Name, CreatedDate, LastModifiedDate, SystemModstamp FROM Case "
+                    "CreatedBy.Name, CreatedDate, LastModifiedDate, SystemModstamp, IsClosed FROM Case "
                     f"WHERE Id = '{safe_id}' AND LastModifiedDate >= {soql_datetime}"
                 )
                 row = await self._fetch_first_record(api_version=api_version, soql=soql)
@@ -6547,6 +6567,9 @@ class SalesforceConnector(BaseConnector):
         Products are not shared record by record: the product group's readers are the
         users whose permission sets grant Read on Product2 (``_sync_product_readers``).
         """
+        # These edges are written straight to the store, so the processor's licence gate is asked here.
+        if await self.data_entities_processor.skips_permission_writes(self.connector_id):
+            return
         # 1. Users who can sign in: active, not frozen and of a type that is someone's account.
         sf_users: List[Dict[str, str]] = []
         async for page in self._soql_query_paginated(api_version=api_version, q=READERS_SOQL):
@@ -6686,6 +6709,7 @@ class SalesforceConnector(BaseConnector):
                 len(unknown_users),
             )
             self._problems.note(ACCESS_KEPT)
+            self.kept_unread_access = True
         org_by_node_id: dict[str, str | None] = {
             (n.get("id") or n.get("_key")): n.get("orgId")
             for n in salesforce_records + salesforce_record_groups
@@ -6819,9 +6843,10 @@ class SalesforceConnector(BaseConnector):
     ) -> None:
         """Grant the product group to the users who may read Product2 in Salesforce: an
         exact list that replaces the stored one. When it cannot be read, the stored
-        grants stay."""
+        grants stay, and the sync may not lift a licence limit (``kept_unread_access``)."""
         readers = await eligibility.product_reader_ids()
         if readers is None:
+            self.kept_unread_access = True
             return
         permissions = [
             Permission(email=u["Email"], type=PermissionType.READ, entity_type=EntityType.USER)
@@ -6909,6 +6934,7 @@ class SalesforceConnector(BaseConnector):
                 entity_type=EntityType.USER,
             )
             await self.data_entities_processor.upsert_permission_edge(
+                connector_id=self.connector_id,
                 from_id=user.id,
                 from_collection=CollectionNames.USERS.value,
                 to_id=record_group.id,
@@ -6951,6 +6977,7 @@ class SalesforceConnector(BaseConnector):
                 entity_type=EntityType.USER,
             )
             await self.data_entities_processor.upsert_permission_edge(
+                connector_id=self.connector_id,
                 from_id=user.id,
                 from_collection=CollectionNames.USERS.value,
                 to_id=record.id,

@@ -1,5 +1,6 @@
 """Tests for app.connectors.sources.salesforce.connector."""
 
+import inspect
 import logging
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime, timezone
@@ -62,6 +63,7 @@ from app.connectors.sources.salesforce.connector import (
 )
 from app.exceptions.graph_db_exceptions import GraphQueryError
 from app.models.entities import FileRecord, Record, RecordGroupType, RecordType
+from app.models.work_state import StateCategory
 from app.sources.client.salesforce.salesforce import SalesforceResponse
 from tests.support.data_store import runs_in_its_transaction
 
@@ -84,6 +86,7 @@ def _make_mock_deps():
     dep.on_record_content_update = AsyncMock()
     dep.on_record_metadata_update = AsyncMock()
     dep.get_record_by_external_id = AsyncMock(return_value=None)
+    dep.skips_permission_writes = AsyncMock(return_value=False)
 
     mock_tx = MagicMock()
 
@@ -1096,6 +1099,35 @@ class TestBuildCaseRecord:
         assert "00001236" in record.record_name
 
 
+class TestCaseStateCategory:
+    """Case rows as the SOQL query returns them, IsClosed included."""
+
+    @pytest.mark.parametrize(("status", "is_closed", "category"), [
+        ("Closed", True, StateCategory.DONE),
+        # An org's own closed status: IsClosed, not the name, says it is closed.
+        ("Resolved - No Fix", True, StateCategory.DONE),
+        ("New", False, StateCategory.NOT_STARTED),
+        ("In Progress", False, StateCategory.IN_PROGRESS),
+        ("Working", False, StateCategory.OPEN),
+        ("Escalated", False, StateCategory.OPEN),
+        # A status named like a closed one on an open case is still open.
+        ("Done", False, StateCategory.OPEN),
+        ("Working", None, None),
+    ])
+    def test_is_closed_decides_done(self, status: str, is_closed: bool | None, category: StateCategory | None) -> None:
+        case = SalesforceCase.model_validate({
+            "Id": "case-9", "CaseNumber": "00009999", "Subject": "Sync stalls",
+            "Status": status, "IsClosed": is_closed, "AccountId": "acc-1",
+        })
+        record = _make_connector()._build_case_record(case)
+        assert record.state_category == category
+        assert record.status == status
+
+    def test_the_case_queries_select_is_closed(self) -> None:
+        source = inspect.getsource(SalesforceConnector)
+        assert source.count("SystemModstamp, IsClosed FROM Case") == 2
+
+
 # ===========================================================================
 # SalesforceConnector._build_task_record
 # ===========================================================================
@@ -1455,6 +1487,16 @@ class TestOnlyAccountsReadThroughTheConnector:
         ])
         (_, permissions), = connector.data_entities_processor.on_new_record_groups.call_args[0][0]
         assert [p.email for p in permissions] == ["s@example.com"]
+        assert connector.kept_unread_access is False
+
+    @pytest.mark.asyncio
+    async def test_unreadable_product_readers_keep_the_stored_grants_and_the_limit(self) -> None:
+        connector = _make_connector()
+        eligibility = MagicMock()
+        eligibility.product_reader_ids = AsyncMock(return_value=None)
+        await connector._sync_product_readers(eligibility, [{"Id": "005S", "Email": "s@example.com", "UserType": "Standard"}])
+        connector.data_entities_processor.on_new_record_groups.assert_not_called()
+        assert connector.kept_unread_access is True, "a licence gate's limit must not lift after this run"
 
 
 # ===========================================================================
@@ -3910,6 +3952,7 @@ class TestSyncPermissionsEdgesPartialReads:
         connector, tx = self._connector(per_user)
         await connector._sync_permissions_edges(api_version="59.0")
         self._assert_bob_keeps_his_stored_edge(tx)
+        assert connector.kept_unread_access is True, "a licence gate's limit must not lift after this run"
 
     @pytest.mark.asyncio
     async def test_a_partial_read_flagged_by_the_collector_keeps_stored_edges(self) -> None:
@@ -3931,6 +3974,7 @@ class TestSyncPermissionsEdgesPartialReads:
         connector, tx = self._connector(per_user)
         await connector._sync_permissions_edges(api_version="59.0")
         tx.delete_edges_to.assert_awaited()
+        assert getattr(connector, "kept_unread_access", False) is False
 
     @pytest.mark.asyncio
     async def test_a_5xx_on_a_composite_batch_marks_the_user_incomplete(self) -> None:
