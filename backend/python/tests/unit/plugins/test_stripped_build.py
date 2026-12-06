@@ -202,7 +202,9 @@ sys.stdout.write("\\nRESULT " + json.dumps(out))
 @pytest.fixture(scope="module")
 def stripped(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("stripped")
-    shutil.copytree(PY / "app", root / "app", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    # The top-level packages the image ships (Dockerfile COPY lines): app imports the harness packages.
+    for top in ("app", "harness_core", "harness_engines"):
+        shutil.copytree(PY / top, root / top, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for package in OPTIONAL_PACKAGES:
         shutil.rmtree(root / package, ignore_errors=True)
     subprocess.run(
@@ -244,7 +246,7 @@ def test_every_entry_module_and_former_importer_imports_without_the_plugin(strip
     if result.pop("__third_party__"):
         warnings.warn("a third-party dependency imported the opentelemetry package in the stripped build", stacklevel=1)
     broken = {m: r for m, r in result.items() if r.startswith("error:")}
-    ours = {m: r for m, r in result.items() if r.startswith("missing:") and r.split(":", 1)[1].split(".")[0] in ("app", "prometheus_client")}
+    ours = {m: r for m, r in result.items() if r.startswith("missing:") and r.split(":", 1)[1].split(".")[0] in ("app", "harness_core", "harness_engines", "prometheus_client")}
     assert broken == {} and ours == {}
     # A third-party package this environment lacks (not one the build removes) fails the same import in the full tree.
     elsewhere = {m: r for m, r in result.items() if r.startswith("missing:")}
