@@ -107,12 +107,6 @@ const harnessTracing = (hit: { file: string; text: string }): boolean =>
   (hit.file === 'modules/agent-harness/projection/run-projector.ts' && hit.text.includes('TELEMETRY_RECORDED')) ||
   hit.text.includes('harness_core.telemetry');
 
-/**
- * The process's own saturation for the autoscaler (PERF-E): a registry of its own, served whatever the usage-data
- * switch says, so it stays in a build without the plug-in.
- */
-const PROM_CLIENT_OUTSIDE_PLUGINS = ['libs/services/process-metrics.ts'];
-
 /** Lines an edition's own code and API reference still need, each with its reason. */
 const ALSO_ALLOWED: { file: string; text?: string; why: string }[] =
   BUILD_PROFILES.strippedTreeAllowList === undefined
@@ -219,7 +213,6 @@ describe('architecture: telemetry is a plug-in', () => {
       for (const file of walk(SRC)) {
         const name = rel(SRC, file);
         if (!name.endsWith('.ts') || inOptionalDir(name)) continue;
-        if (PROM_CLIENT_OUTSIDE_PLUGINS.includes(name)) continue;
         for (const path of importPaths(readFileSync(file, 'utf8'))) {
           if (/^(prom-client|@opentelemetry\/)/.test(path)) {
             offenders.push(`${name} -> ${path}`);
@@ -312,7 +305,6 @@ describe('architecture: telemetry is a plug-in', () => {
       const offenders: string[] = [];
       for (const file of walk(stripped)) {
         if (!file.endsWith('.ts')) continue;
-        if (PROM_CLIENT_OUTSIDE_PLUGINS.includes(rel(stripped, file))) continue;
         for (const path of importPaths(readFileSync(file, 'utf8'))) {
           if (/^(prom-client|@opentelemetry\/)/.test(path)) {
             offenders.push(`${rel(stripped, file)} -> ${path}`);

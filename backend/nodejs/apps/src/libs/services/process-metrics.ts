@@ -1,9 +1,13 @@
 import * as http from 'http';
 import { performance, type EventLoopUtilization } from 'perf_hooks';
-import * as promClient from 'prom-client';
 
 export const EVENT_LOOP_UTILIZATION_METRIC =
   'pipeshub_nodejs_event_loop_utilization';
+
+export interface ProcessMetricsRegistry {
+  readonly contentType: string;
+  metrics(): Promise<string>;
+}
 
 /**
  * The process's own saturation, for a scraper and the autoscaler (PERF-E).
@@ -17,27 +21,31 @@ export const EVENT_LOOP_UTILIZATION_METRIC =
 export function createProcessMetricsRegistry(
   measure: () => EventLoopUtilization = () =>
     performance.eventLoopUtilization(),
-): promClient.Registry {
-  const registry = new promClient.Registry();
+): ProcessMetricsRegistry {
   let last: EventLoopUtilization = measure();
-  new promClient.Gauge({
-    name: EVENT_LOOP_UTILIZATION_METRIC,
-    help: 'Share of wall time the event loop was busy since the previous scrape (0 to 1)',
-    registers: [registry],
-    collect() {
+  // One gauge in Prometheus' text format, written here: prom-client belongs to an optional plug-in, and a build
+  // without it drops the package while this endpoint must stay.
+  return {
+    contentType: 'text/plain; version=0.0.4; charset=utf-8',
+    metrics() {
       const now = measure();
       const active = now.active - last.active;
       const total = active + (now.idle - last.idle);
-      this.set(total > 0 ? active / total : 0);
       last = now;
+      const lines = [
+        `# HELP ${EVENT_LOOP_UTILIZATION_METRIC} Share of wall time the event loop was busy since the previous scrape (0 to 1)`,
+        `# TYPE ${EVENT_LOOP_UTILIZATION_METRIC} gauge`,
+        `${EVENT_LOOP_UTILIZATION_METRIC} ${String(total > 0 ? active / total : 0)}`,
+        '',
+      ];
+      return Promise.resolve(lines.join('\n'));
     },
-  });
-  return registry;
+  };
 }
 
 /** `GET /metrics` in Prometheus' text format; nothing else is served. */
 export function createProcessMetricsServer(
-  registry: promClient.Registry = createProcessMetricsRegistry(),
+  registry: ProcessMetricsRegistry = createProcessMetricsRegistry(),
 ): http.Server {
   return http.createServer((req, res) => {
     if (req.method !== 'GET' || req.url?.split('?')[0] !== '/metrics') {
