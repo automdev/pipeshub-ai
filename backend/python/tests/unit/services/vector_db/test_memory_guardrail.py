@@ -125,13 +125,19 @@ def test_the_plugin_gauges_follow_the_report() -> None:
     with patch.object(metrics, "VECTOR_DB_MEMORY_INSUFFICIENT") as insufficient, \
             patch.object(metrics, "VECTOR_DB_MEMORY_AVAILABLE") as available, \
             patch.object(metrics, "VECTOR_DB_MEMORY_NEEDED") as needed:
-        metrics.export_report("qdrant", float(11 * GIB), 0.0, 0.0, True, float(6 * GIB), "configured")
+        metrics.export_report(
+            "qdrant", needed_bytes=float(11 * GIB), index_bytes=0.0, points=0.0, insufficient=True,
+            available_bytes=float(6 * GIB), available_source="configured",
+        )
         insufficient.set.assert_called_with("qdrant", value=1.0)
         available.set.assert_called_with("qdrant", "configured", value=float(6 * GIB))
         needed.set.assert_called_with("qdrant", value=float(11 * GIB))
 
         available.reset_mock()
-        metrics.export_report("qdrant", float(11 * GIB), 0.0, 0.0, False, None, None)
+        metrics.export_report(
+            "qdrant", needed_bytes=float(11 * GIB), index_bytes=0.0, points=0.0, insufficient=False,
+            available_bytes=None, available_source=None,
+        )
         available.clear.assert_called_once()
         available.set.assert_not_called()
         insufficient.set.assert_called_with("qdrant", value=0.0)

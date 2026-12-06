@@ -23,7 +23,6 @@ from uuid import uuid4
 
 from app import platform_events
 from app.config.constants.arangodb import AppStatus, CollectionNames, PermissionModel
-from app.services.permissions.structure_generation import note_structure_change
 from app.connectors.core.base.connector.connector_service import (
     ConnectorSyncSkippedError,
     IncompleteSyncError,

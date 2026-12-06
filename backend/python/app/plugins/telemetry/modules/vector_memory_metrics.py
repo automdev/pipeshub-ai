@@ -31,6 +31,7 @@ VECTOR_DB_MEMORY_INSUFFICIENT = METRICS_BACKEND.gauge(
 
 def export_report(
     store: str,
+    *,
     needed_bytes: float,
     index_bytes: float,
     points: float,

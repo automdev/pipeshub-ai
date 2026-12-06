@@ -34,8 +34,7 @@ from googleapiclient.errors import HttpError
 from googleapiclient.http import HttpRequest, MediaIoBaseDownload
 from pydantic import BaseModel
 
-from app import platform_events
-from app import edition_services
+from app import edition_services, platform_events
 from app.agents.actions.knowledge_graph.catalog import ConnectorCatalog
 from app.agents.actions.knowledge_graph.identifiers import _BARE_ISSUE_KEY, _is_url
 from app.agents.actions.knowledge_graph.models import (
@@ -307,6 +306,7 @@ from app.utils.egress_ips import get_egress_ips
 from app.utils.error_class import log_failure
 from app.utils.fetch_full_record import _fetch_multiple_records_impl
 from app.utils.filename_utils import upload_extension
+from app.utils.http_client_events import aiohttp_tracing
 from app.utils.jwt import generate_jwt
 from app.utils.logger import create_logger
 from app.utils.not_indexed import not_indexed_note
@@ -322,8 +322,6 @@ from app.utils.oauth_config import (
     oauth_app_usable_by,
     pin_oauth_urls,
 )
-from app.utils.credential_refresh_log import token_endpoint_error_class
-from app.utils.desktop_state import mark_desktop_state, strip_desktop_state
 from app.utils.oauth_errors import authorization_error_class, authorization_error_code
 from app.utils.oauth_redirect import resolve_oauth_base_url
 from app.utils.pdf_stream_conversion import libreoffice_to_pdf, safe_conversion_input
@@ -343,7 +341,6 @@ from app.utils.user_lookup import (
     raise_if_unavailable,
     read_or_503,
 )
-from app.utils.http_client_events import aiohttp_tracing
 from app.utils.user_messages import (
     DATABASE_UNREACHABLE,
     EPUB_PREVIEW_UNAVAILABLE,

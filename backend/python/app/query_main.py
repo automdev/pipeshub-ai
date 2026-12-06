@@ -72,8 +72,8 @@ from app.edition_services import (  # noqa: E402 - like the imports around it, a
     register_extra_toolsets,
 )
 from app.health.health import Health
-from app.plugins import load_plugins
 from app.modules.data_explorer.settings import enabled as data_explorer_enabled  # noqa: E402
+from app.plugins import load_plugins
 from app.services.messaging.config import get_message_broker_type
 from app.services.messaging.kafka.utils.utils import KafkaUtils
 from app.services.messaging.messaging_factory import MessagingFactory

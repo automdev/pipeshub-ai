@@ -15,11 +15,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from tests.support.platform_event_capture import event_calls
 from app.containers.connector import (
     ConnectorAppContainer,
     initialize_container,
 )
+from tests.support.platform_event_capture import event_calls
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

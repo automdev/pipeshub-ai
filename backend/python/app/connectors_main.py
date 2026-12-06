@@ -15,6 +15,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 import app.utils.runtime_threads  # noqa: E402 - must precede all ML library imports
+from app import platform_events
 from app.api.middlewares.request_log import (
     install_request_logging,
     mark_request_failure,
@@ -33,7 +34,6 @@ from app.edition_config import (
     oauth_apps_router,
     sharing_router,
 )
-from app import platform_events
 from app.modules.demo_data.router import demo_data_router
 from app.utils import error_class
 from app.utils.gc_startup import freeze_startup_heap
@@ -120,6 +120,7 @@ from app.edition_services import (
     sync_executor_enabled,
 )
 from app.modules.code_graph.edge_build_reconciler import reconcile_forever  # noqa: E402 - after set_service_suffix(), like the imports around it
+from app.plugins import load_plugins  # noqa: E402 - like the imports around it, after set_service_suffix()
 from app.services.graph_db.interface.graph_db_provider import IGraphDBProvider  # noqa: E402 - like the imports around it, after set_service_suffix()
 from app.services.messaging.config import (
     ConsumerType,
@@ -130,7 +131,6 @@ from app.services.messaging.config import (
 from app.services.messaging.kafka.utils.utils import KafkaUtils
 from app.services.messaging.messaging_factory import MessagingFactory
 from app.services.messaging.utils import MessagingUtils
-from app.plugins import load_plugins  # noqa: E402 - like the imports around it, after set_service_suffix()
 from app.utils.pdf_stream_conversion import document_conversion_available  # noqa: E402 - after set_service_suffix(), like the imports around it
 from app.utils.process_hardening import mark_process_non_dumpable
 from app.utils.time_conversion import get_epoch_timestamp_in_ms
