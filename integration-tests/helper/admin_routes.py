@@ -167,7 +167,16 @@ def router_mounts(node_src: Path = NODE_SRC) -> dict[str, set[str]]:
             for factory in _FACTORY.findall(routes_module.read_text(encoding="utf-8")):
                 mounts.setdefault(factory, set()).add(constants[name])
     # A plug-in may hand its own factory to a function of such a routes module (``serve...With(createXRouter``),
-    # which builds the router the module's plug-in mounts: that factory is mounted where the module's are.
+    # which builds the router the module's plug-in mounts in place of the module's own (``replaced_router_factories``):
+    # the handed factory is mounted where the module's are.
+    for factory, own in _handoffs(sources):
+        mounts.setdefault(factory, set()).update(mounts.get(own, set()))
+    return mounts
+
+
+def _handoffs(sources: list[Path]) -> list[tuple[str, str]]:
+    """(handed factory, routes module factory it replaces) for each ``serve...With(createXRouter`` in the tree."""
+    pairs = []
     for path in sources:
         text = _strip_comments(path.read_text(encoding="utf-8"))
         imported = {name.strip(): module for names, module in _IMPORT.findall(text) for name in names.split(",")}
@@ -175,9 +184,13 @@ def router_mounts(node_src: Path = NODE_SRC) -> dict[str, set[str]]:
             routes_module = (path.parent / f"{imported[called]}.ts") if called in imported else None
             if routes_module is None or not routes_module.is_file():
                 continue
-            for own in _FACTORY.findall(routes_module.read_text(encoding="utf-8")):
-                mounts.setdefault(factory, set()).update(mounts.get(own, set()))
-    return mounts
+            pairs += [(factory, own) for own in _FACTORY.findall(routes_module.read_text(encoding="utf-8")) if own != factory]
+    return pairs
+
+
+def replaced_router_factories(node_src: Path = NODE_SRC) -> set[str]:
+    """Router factories a handed one replaces: the tree no longer serves their routes."""
+    return {own for _factory, own in _handoffs(_sources(node_src))}
 
 
 def _join(prefix: str, path: str) -> str:
@@ -257,6 +270,7 @@ def admin_routes_in_file(
 def discover_admin_routes(node_src: Path = NODE_SRC) -> list[DiscoveredRoute]:
     """Every admin-gated route the Node API serves, with its full path."""
     mounts = router_mounts(node_src)
+    replaced = replaced_router_factories(node_src)
     routes: list[DiscoveredRoute] = []
     unmounted: list[str] = []
     for path in _sources(node_src):
@@ -265,6 +279,8 @@ def discover_admin_routes(node_src: Path = NODE_SRC) -> list[DiscoveredRoute]:
             continue
         # Each router has its own prefix, so a file holding several is read router by router.
         for factory, start, end in _factory_spans(_strip_comments(text)):
+            if factory in replaced:
+                continue
             found = admin_routes_in_file(path, "", (start, end))
             if not found:
                 continue
