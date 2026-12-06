@@ -2,13 +2,14 @@
 
 import asyncio
 import threading
-import time
 from collections.abc import Callable, Iterator
 from typing import Never
 
 import pytest
 
 from app import platform_events
+from tests.support.cpu_budget import thread_cpu
+from tests.support.settle import settle
 
 
 @pytest.fixture(autouse=True)
@@ -56,10 +57,10 @@ def test_emit_with_no_listener_is_cheap() -> None:
     wildcard = platform_events._listeners.pop("*", None)
     try:
         n = 200_000
-        started = time.perf_counter()
-        for _ in range(n):
-            platform_events.emit(name, org_id="o1", duration_seconds=0.5)
-        per_call = (time.perf_counter() - started) / n
+        with thread_cpu() as cpu:
+            for _ in range(n):
+                platform_events.emit(name, org_id="o1", duration_seconds=0.5)
+        per_call = cpu.seconds / n
     finally:
         if wildcard is not None:
             platform_events._listeners["*"] = wildcard
@@ -188,7 +189,6 @@ async def test_emit_from_asyncio_code_runs_the_listener_inline_without_awaiting(
 async def test_a_listener_hands_slow_work_to_the_loop_instead_of_blocking_the_emitter() -> None:
     queue: asyncio.Queue = asyncio.Queue()
     platform_events.on("test.handoff", lambda name, payload: queue.put_nowait(payload["n"]))
-    started = time.perf_counter()
     platform_events.emit("test.handoff", n=7)
-    assert time.perf_counter() - started < 0.05
-    assert await asyncio.wait_for(queue.get(), 1) == 7
+    assert queue.qsize() == 1, "emit returned with the work handed to the loop, not done"
+    assert await settle(queue.get()) == 7
