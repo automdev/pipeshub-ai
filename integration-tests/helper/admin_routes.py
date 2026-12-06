@@ -43,6 +43,10 @@ _FACTORY = re.compile(r"export\s+(?:function\s+|const\s+)(create\w+Router)\b")
 # it is still mounted at that prefix.
 _MOUNT = re.compile(
     r"\bapp\.use\(\s*(?:'([^']+)'|([A-Z][A-Z0-9_]*))\s*,\s*(?:\w+\(\s*)?(create\w+Router)\s*\(", re.S)
+# A plug-in mounts one router through its context and fills it with a factory of the routes module it imports the
+# prefix constant from: every ``create*Router`` of that module is mounted at that prefix.
+_PLUGIN_MOUNT = re.compile(r"\bctx\.useRouter\(\s*([A-Z][A-Z0-9_]*)\s*,")
+_IMPORT = re.compile(r"\bimport\s*\{([^}]*)\}\s*from\s*'(\.[^']+)'", re.S)
 _PATH_CONST = re.compile(r"\b(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']+)'\s*;")
 _CONST_ARRAY = re.compile(r"\bconst\s+(\w+)\s*=\s*\[")
 _STRING = re.compile(r"""^\s*(['"`])(.*?)\1\s*$""", re.S)
@@ -129,8 +133,9 @@ def router_mounts(node_src: Path = NODE_SRC) -> dict[str, set[str]]:
     """Router factory name -> every prefix the app mounts it at.
 
     Most routers are mounted in ``app.ts``, but a module may mount its own on
-    the app it is handed, so every source file is read. A prefix may be a
-    string constant; one that cannot be resolved is not recorded.
+    the app it is handed, and a plug-in mounts its own through its context,
+    so every source file is read. A prefix may be a string constant; one that
+    cannot be resolved is not recorded.
     """
     sources = _sources(node_src)
     constants = _path_constants(sources)
@@ -149,6 +154,17 @@ def router_mounts(node_src: Path = NODE_SRC) -> dict[str, set[str]]:
             prefix = match.group(1) or constants.get(match.group(2))
             if prefix is not None:
                 mounts.setdefault(match.group(3), set()).add(prefix)
+    for path in sources:
+        text = path.read_text(encoding="utf-8")
+        if "ctx.useRouter(" not in text:
+            continue
+        imported = {name.strip(): module for names, module in _IMPORT.findall(text) for name in names.split(",")}
+        for name in _PLUGIN_MOUNT.findall(_strip_comments(text)):
+            routes_module = (path.parent / f"{imported[name]}.ts") if name in imported else None
+            if name not in constants or routes_module is None or not routes_module.is_file():
+                continue
+            for factory in _FACTORY.findall(routes_module.read_text(encoding="utf-8")):
+                mounts.setdefault(factory, set()).add(constants[name])
     return mounts
 
 
